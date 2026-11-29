@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>點數兌換區</title>
+    <meta name="theme-color" content="#398c70">
+    <link rel="manifest" href="manifest.webmanifest">
+    <link rel="icon" href="icons/icon-192.png" type="image/png">
+    <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+    <link rel="stylesheet" href="style.css">
+</head>
+
+<body>
+
+    <nav class="topnav">
+        <a href="index.html">醣類計算</a>
+        <a href="history.html">歷史紀錄</a>
+        <a href="rewards.html" class="active">點數兌換</a>
+        <span class="nav-points">⭐ <b id="navPoints">0</b> 點</span>
+    </nav>
+
+    <h1>點數兌換區</h1>
+    <p class="subtitle">持續記錄、核對標示照片，就能累積點數</p>
+
+    <div class="card">
+        <h2>我的點數</h2>
+        <p>目前點數：<span class="big" id="points">0</span> 點</p>
+    </div>
+
+    <!-- 集點方式 -->
+    <div class="card">
+        <h2>集點方式</h2>
+        <table>
+            <thead>
+                <tr><th>項目</th><th>點數</th><th>限制</th><th>目前進度</th></tr>
+            </thead>
+            <tbody id="ruleTable"></tbody>
+        </table>
+    </div>
+
+    <!-- 兌換商品 -->
+    <div class="card">
+        <h2>可兌換的禮物</h2>
+        <div class="reward-grid" id="rewardGrid"></div>
+        <div id="redeemMessage"></div>
+        <p class="meta">原型說明：點數與兌換序號目前只存在你自己的瀏覽器中，用於展示集點流程；正式上線需要後端帳號與伺服器端驗證，才能防止點數被竄改並核銷序號。</p>
+    </div>
+
+    <!-- 點數紀錄 -->
+    <div class="card">
+        <h2>點數紀錄</h2>
+        <table>
+            <thead><tr><th>時間</th><th>項目</th><th>點數</th></tr></thead>
+            <tbody id="logTable"></tbody>
+        </table>
+    </div>
+
+    <p>
+        <a href="index.html">← 返回醣類計算首頁</a>
+
+        <button type="button" class="link" onclick="resetAll()">清除所有資料（示範用，建議先到「歷史紀錄」下載備份）</button>
+    </p>
+
+    <script src="points.js"></script>
+    <script>
+    function $(id) { return document.getElementById(id); }
+
+    // 集點方式表格（含今日進度）
+    function renderRules() {
+        const goalDone = localStorage.getItem("goalBonus") === "1";
+        const rows = [
+            ["加入本餐紀錄（刪除紀錄會扣回）", "+" + RULES.RECORD.points, "每日 " + RULES.RECORD.dailyLimit + " 次", "今日 " + getDailyCount("reward") + "／" + RULES.RECORD.dailyLimit],
+            ["附標示原圖並勾選「已核對」", "+" + RULES.PHOTO_CHECK.points, "每日 " + RULES.PHOTO_CHECK.dailyLimit + " 次", "今日 " + getDailyCount("photo") + "／" + RULES.PHOTO_CHECK.dailyLimit],
+            ["第一次設定餐次目標", "+" + RULES.GOAL.points, "一次", goalDone ? "已領取" : "未領取"],
+            ["連續記錄滿 " + RULES.STREAK.days + " 天", "+" + RULES.STREAK.points, "每滿 " + RULES.STREAK.days + " 天", "目前連續 " + getStreak() + " 天"]
+        ];
+        $("ruleTable").innerHTML = rows.map(function (r) {
+            return "<tr><td>" + r[0] + '</td><td class="plus">' + r[1] + "</td><td>" + r[2] + "</td><td>" + r[3] + "</td></tr>";
+        }).join("");
+    }
+
+    // 兌換商品
+    function renderRewards() {
+        const pts = getPoints();
+        $("rewardGrid").innerHTML = REWARDS.map(function (r) {
+            const lack = r.cost - pts;
+            return '<div class="reward">' +
+                '<div class="icon">' + r.icon + "</div>" +
+                "<div><b>" + r.name + "</b></div>" +
+                '<div class="cost">' + r.cost + " 點</div>" +
+                '<button type="button" onclick="redeem(\'' + r.id + '\')"' + (lack > 0 ? " disabled" : "") + ">兌換</button>" +
+                (lack > 0 ? '<div class="meta">還差 ' + lack + " 點</div>" : "") +
+                "</div>";
+        }).join("");
+    }
+
+    // 點數紀錄
+    function renderLog() {
+        const log = loadJSON("pointLog", []);
+        if (log.length === 0) {
+            $("logTable").innerHTML = '<tr><td colspan="3" class="empty">尚無紀錄</td></tr>';
+            return;
+        }
+        $("logTable").innerHTML = log.map(function (l) {
+            const cls = l.change >= 0 ? "plus" : "minus";
+            const sign = l.change >= 0 ? "+" : "";
+            return "<tr><td>" + l.time + "</td><td>" + escapeHTML(l.desc) + '</td><td class="' + cls + '">' + sign + l.change + "</td></tr>";
+        }).join("");
+    }
+
+    function renderAll() {
+        $("points").textContent = getPoints();
+        renderRules();
+        renderRewards();
+        renderLog();
+    }
+
+    // 兌換
+    function redeem(id) {
+        const r = REWARDS.find(function (x) { return x.id === id; });
+        const pts = getPoints();   // 每次兌換時重新讀取點數
+        if (pts < r.cost) {
+            $("redeemMessage").innerHTML = '<div class="msg error">點數不足，還差 ' + (r.cost - pts) + " 點。</div>";
+            return;
+        }
+        if (!confirm("確定用 " + r.cost + " 點兌換「" + r.name + "」嗎？")) return;
+
+        changePoints(-r.cost, "兌換：" + r.name);
+        // 產生兌換序號（示意）
+        const code = Math.random().toString(36).slice(2, 8).toUpperCase();
+        const list = loadJSON("redeemed", []);
+        list.unshift({ time: new Date().toLocaleString("zh-TW", { hour12: false }), name: r.name, code: code });
+        saveJSON("redeemed", list);
+
+        $("redeemMessage").innerHTML = '<div class="msg points">兌換成功！已扣除 ' + r.cost + " 點。兌換序號：<b>" + code + "</b></div>";
+        renderAll();
+    }
+
+    // 清除所有資料（Demo 前重設用）
+    function resetAll() {
+        if (!confirm("確定要清除所有點數與飲食紀錄嗎？此動作無法復原。")) return;
+        STORAGE_KEYS.forEach(function (k) { localStorage.removeItem(k); });
+        $("redeemMessage").innerHTML = "";
+        refreshNavPoints();
+        renderAll();
+    }
+
+    renderAll();
+    </script>
+</body>
+
+</html>

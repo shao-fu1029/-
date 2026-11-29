@@ -1,0 +1,251 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>歷史紀錄</title>
+    <meta name="theme-color" content="#398c70">
+    <link rel="manifest" href="manifest.webmanifest">
+    <link rel="icon" href="icons/icon-192.png" type="image/png">
+    <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+    <link rel="stylesheet" href="style.css">
+</head>
+
+<body>
+
+    <nav class="topnav">
+        <a href="index.html">醣類計算</a>
+        <a href="history.html" class="active">歷史紀錄</a>
+        <a href="rewards.html">點數兌換</a>
+        <span class="nav-points">⭐ <b id="navPoints">0</b> 點</span>
+    </nav>
+
+    <h1>歷史紀錄</h1>
+    <p class="subtitle">依日期與餐次查看已記錄的總碳水，可匯出給營養師或醫療照護團隊參考</p>
+
+    <!-- 期間與摘要 -->
+    <div class="card">
+        <div class="inline">
+            <label for="period"><b>期間</b></label>
+            <select id="period">
+                <option value="1">今天</option>
+                <option value="7" selected>最近 7 天</option>
+                <option value="30">最近 30 天</option>
+                <option value="0">全部</option>
+            </select>
+        </div>
+        <div id="summary" class="msg info"></div>
+    </div>
+
+    <!-- 每日紀錄 -->
+    <div class="card">
+        <h2>每日紀錄</h2>
+        <div id="dayList"></div>
+    </div>
+
+    <!-- 匯出與備份 -->
+    <div class="card">
+        <h2>匯出與備份</h2>
+        <p>
+            <button type="button" onclick="exportCSV()">匯出目前期間（CSV）</button>
+            <span class="meta">可用 Excel、Google 試算表、Numbers 開啟</span>
+        </p>
+        <p>
+            <button type="button" class="secondary" onclick="downloadBackup()">下載完整備份</button>
+            <span class="meta">包含飲食紀錄、常用食品、餐次目標與點數；換手機或清除瀏覽器資料前請先備份</span>
+        </p>
+        <div class="field">
+            <label for="restoreFile">從備份還原</label>
+            <input type="file" id="restoreFile" accept=".json,application/json">
+            <small>會以備份檔內容取代這個瀏覽器目前的所有資料</small>
+        </div>
+        <div id="ioMsg"></div>
+    </div>
+
+    <footer>資料只存在本機瀏覽器中。本頁只呈現你自己記錄的數值，不做飲食建議或醫療判讀。</footer>
+
+    <script src="points.js"></script>
+    <script>
+    function $(id) { return document.getElementById(id); }
+    function round1(x) { return Math.round(x * 10) / 10; }
+    const WEEK = ["日", "一", "二", "三", "四", "五", "六"];
+
+    function weekday(dateStr) {
+        const p = dateStr.split("-").map(Number);
+        return WEEK[new Date(p[0], p[1] - 1, p[2]).getDay()];
+    }
+
+    // 依期間篩選紀錄（days = 0 表示全部）
+    function recordsInPeriod() {
+        const days = Number($("period").value);
+        const all = loadJSON("mealRecords", []);
+        if (days === 0) return all;
+        const d = new Date();
+        d.setDate(d.getDate() - (days - 1));
+        const from = dateString(d);
+        return all.filter(function (r) { return r.date >= from; });
+    }
+
+    function render() {
+        const list = recordsInPeriod();
+
+        // ---- 摘要 ----
+        const dates = Array.from(new Set(list.map(function (r) { return r.date; }))).sort().reverse();
+        const total = round1(list.reduce(function (s, r) { return s + r.carbs; }, 0));
+        if (list.length === 0) {
+            $("summary").innerHTML = "這段期間沒有紀錄。";
+        } else {
+            $("summary").innerHTML =
+                "有紀錄的天數 <b>" + dates.length + "</b> 天｜共 <b>" + list.length + "</b> 筆｜已記錄總碳水合計 <b>" + total + " g</b>" +
+                "（平均每個有紀錄的日子 " + round1(total / dates.length) + " g）" +
+                '<br><span class="meta">只統計已記錄的食品；沒記錄的食品不會計入。</span>';
+        }
+
+        // ---- 依日期 → 餐次分組 ----
+        const box = $("dayList");
+        box.innerHTML = "";
+        if (dates.length === 0) {
+            box.innerHTML = '<p class="empty">尚無紀錄。到「醣類計算」頁加入食品後，這裡會依日期整理。</p>';
+            return;
+        }
+        dates.forEach(function (date) {
+            const dayRecs = list.filter(function (r) { return r.date === date; });
+            const dayTotal = round1(dayRecs.reduce(function (s, r) { return s + r.carbs; }, 0));
+
+            const sec = document.createElement("section");
+            sec.className = "day";
+            sec.innerHTML = "<h3>" + date + "（" + weekday(date) + "）" + (date === getToday() ? " 今天" : "") +
+                ' <span class="meta">當日合計 ' + dayTotal + " g</span></h3>";
+
+            MEALS.forEach(function (meal) {
+                const recs = dayRecs.filter(function (r) { return r.meal === meal; });
+                if (recs.length === 0) return;
+                const sub = round1(recs.reduce(function (s, r) { return s + r.carbs; }, 0));
+                const div = document.createElement("div");
+                div.className = "meal-block";
+                div.innerHTML = "<b>" + meal + '</b> <span class="meta">小計 ' + sub + " g</span>";
+                const ul = document.createElement("ul");
+                ul.className = "record-list";
+                recs.forEach(function (r) {
+                    const li = document.createElement("li");
+                    const info = document.createElement("div");
+                    info.innerHTML = "<b></b>：總碳水 " + r.carbs + " g" + (r.sugar !== null ? "（糖 " + r.sugar + " g）" : "") + '<div class="meta"></div>';
+                    info.querySelector("b").textContent = r.name;
+                    info.querySelector(".meta").textContent = "食用量：" + r.amountText + "｜" + r.formula + (r.checkedPhoto ? "｜已對照原圖" : "");
+                    const del = document.createElement("button");
+                    del.className = "link";
+                    del.textContent = "刪除";
+                    del.onclick = function () { removeRecord(r); };
+                    li.appendChild(info);
+                    li.appendChild(del);
+                    ul.appendChild(li);
+                });
+                div.appendChild(ul);
+                sec.appendChild(div);
+            });
+            box.appendChild(sec);
+        });
+    }
+
+    function removeRecord(r) {
+        if (!confirm("確定刪除 " + r.date + " " + r.meal + "「" + r.name + "」？" +
+            (r.awarded && (r.awarded.record || r.awarded.photo) ? "\n當初這筆紀錄獲得的點數會扣回。" : ""))) return;
+        const res = deleteMealRecord(r.id);
+        $("ioMsg").innerHTML = '<div class="msg info">已刪除「' + escapeHTML(r.name) + "」" + (res && res.deducted ? "，扣回 " + res.deducted + " 點" : "") + "</div>";
+        render();
+    }
+
+    // ===== 下載檔案的共用函式 =====
+    function download(filename, content, type) {
+        const blob = new Blob([content], { type: type });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+    }
+    function stamp() { return getToday().replace(/-/g, ""); }
+
+    // ===== 匯出 CSV（開頭加 BOM，Excel 開中文才不會亂碼）=====
+    function csvCell(v) {
+        const s = v === null || v === undefined ? "" : String(v);
+        return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+    }
+    function exportCSV() {
+        const list = recordsInPeriod().slice().sort(function (a, b) {
+            return a.date === b.date ? MEALS.indexOf(a.meal) - MEALS.indexOf(b.meal) || a.id - b.id : a.date < b.date ? -1 : 1;
+        });
+        if (list.length === 0) {
+            $("ioMsg").innerHTML = '<div class="msg error">這段期間沒有紀錄可以匯出。</div>';
+            return;
+        }
+        const header = ["日期", "餐次", "食品名稱", "食用量", "總碳水(g)", "糖(g)", "計算式", "已對照原圖"];
+        const rows = list.map(function (r) {
+            return [r.date, r.meal, r.name, r.amountText, r.carbs, r.sugar === null ? "" : r.sugar, r.formula, r.checkedPhoto ? "是" : "否"];
+        });
+        const csv = "﻿" + [header].concat(rows).map(function (row) { return row.map(csvCell).join(","); }).join("\r\n");
+        download("醣類紀錄_" + stamp() + ".csv", csv, "text/csv;charset=utf-8");
+        $("ioMsg").innerHTML = '<div class="msg info">已匯出 ' + list.length + " 筆紀錄。</div>";
+    }
+
+    // ===== 完整備份（JSON）=====
+    function downloadBackup() {
+        const data = {};
+        STORAGE_KEYS.forEach(function (k) {
+            const v = localStorage.getItem(k);
+            if (v !== null) data[k] = v;
+        });
+        const backup = { app: "diabetes-carb-helper", version: 1, exported: nowText(), data: data };
+        download("醣類計算備份_" + stamp() + ".json", JSON.stringify(backup, null, 2), "application/json");
+        $("ioMsg").innerHTML = '<div class="msg info">已下載備份檔，換裝置時可在這裡還原。</div>';
+    }
+
+    // ===== 從備份還原 =====
+    $("restoreFile").addEventListener("change", function () {
+        const file = this.files[0];
+        const input = this;
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = function () {
+            let backup;
+            try {
+                backup = JSON.parse(reader.result);
+            } catch (e) {
+                $("ioMsg").innerHTML = '<div class="msg error">這不是有效的備份檔（無法解析 JSON）。</div>';
+                input.value = "";
+                return;
+            }
+            if (!backup || backup.app !== "diabetes-carb-helper" || typeof backup.data !== "object") {
+                $("ioMsg").innerHTML = '<div class="msg error">這不是本系統的備份檔。</div>';
+                input.value = "";
+                return;
+            }
+            let recCount = 0;
+            try { recCount = JSON.parse(backup.data.mealRecords || "[]").length; } catch (e) { /* 忽略 */ }
+            if (!confirm("備份時間：" + (backup.exported || "未知") + "\n內含 " + recCount + " 筆飲食紀錄。\n\n還原會取代這個瀏覽器目前的所有資料，確定嗎？")) {
+                input.value = "";
+                return;
+            }
+            STORAGE_KEYS.forEach(function (k) {
+                if (typeof backup.data[k] === "string") localStorage.setItem(k, backup.data[k]);
+                else localStorage.removeItem(k);
+            });
+            input.value = "";
+            refreshNavPoints();
+            render();
+            $("ioMsg").innerHTML = '<div class="msg points">還原完成，共 ' + recCount + " 筆飲食紀錄。</div>";
+        };
+        reader.readAsText(file);
+    });
+
+    $("period").addEventListener("change", render);
+    window.addEventListener("pageshow", function (e) { if (e.persisted) { refreshNavPoints(); render(); } });
+    render();
+    </script>
+</body>
+
+</html>

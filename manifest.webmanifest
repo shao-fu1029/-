@@ -1,0 +1,16 @@
+{
+    "name": "糖尿病包裝食品醣類計算輔助系統",
+    "short_name": "醣類計算",
+    "description": "拍下包裝食品營養標示，換算本次實際吃下的總碳水並記錄",
+    "lang": "zh-Hant",
+    "start_url": "./index.html",
+    "scope": "./",
+    "display": "standalone",
+    "background_color": "#f2f7f4",
+    "theme_color": "#398c70",
+    "icons": [
+        { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+        { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+        { "src": "icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+    ]
+}
