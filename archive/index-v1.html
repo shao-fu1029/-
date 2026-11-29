@@ -1,0 +1,313 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+
+<head>
+    <meta charset="UTF-8">
+    <title>糖尿病飲食輔助系統</title>
+
+    <style>
+    /* 整個網頁 */
+    body {
+        font-family: "Microsoft JhengHei", sans-serif;
+        background-color: #f2f7f4;
+        color: #294a40;
+        max-width: 850px;
+        margin: 40px auto;
+        padding: 20px;
+        line-height: 1.6;
+    }
+
+    /* 網頁主標題 */
+    h1 {
+        color: #26765d;
+        font-size: 36px;
+        margin-bottom: 5px;
+    }
+
+    /* 各區塊標題 */
+    h2 {
+        color: #34745f;
+        margin-top: 30px;
+    }
+
+    h3 {
+        color: #496e61;
+    }
+
+    /* 輸入框 */
+    input {
+        padding: 10px;
+        margin: 5px;
+        border: 1px solid #bdd5c7;
+        border-radius: 8px;
+        font-size: 16px;
+    }
+
+    /* 按鈕 */
+    button {
+        background-color: #398c70;
+        color: white;
+        border: none;
+        border-radius: 8px;
+        padding: 10px 18px;
+        margin: 5px;
+        font-size: 16px;
+        cursor: pointer;
+    }
+
+    button:hover {
+        background-color: #286c55;
+    }
+
+    /* 分隔線 */
+    hr {
+        border: none;
+        border-top: 1px solid #d3e3d9;
+        margin: 30px 0;
+    }
+
+    /* 計算結果 */
+    #result {
+        background-color: #e1f1e7;
+        padding: 15px;
+        border-radius: 8px;
+    }
+
+    /* 食品紀錄清單 */
+    #recordList {
+        background-color: white;
+        padding: 20px 20px 20px 40px;
+        border-radius: 8px;
+    }
+
+    /* 廣告框 */
+    .ad-box {
+        width: 200px;
+        height: 100px;
+        border: 2px dashed #aac6b5;
+        border-radius: 8px;
+        background-color: #e9f2ec;
+
+        display: flex;
+        justify-content: center;
+        align-items: center;
+
+        color: #789387;
+    }
+    /* 白色卡片 */
+.card {
+    background-color: white;
+    padding: 25px;
+    margin-top: 25px;
+    border-radius: 15px;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
+}
+
+/* 卡片內第一個標題 */
+.card h2:first-child {
+    margin-top: 0;
+}
+</style>
+</head>
+
+<body>
+    <p style="background:#fff6dd;padding:8px 12px;border-radius:8px">這是早期單頁版本，僅保留作對照。<a href="../index.html">→ 前往目前版本</a></p>
+
+    <h1>糖尿病飲食輔助系統</h1>
+
+    <p>包裝食品醣類計算輔助系統</p>
+    <div class="card">
+
+    <h2>輸入食品資料</h2>
+
+    <label for="foodName">食品名稱：</label>
+    <input type="text" id="foodName">
+
+    <br><br>
+
+    <label for="carbohydrate">每份總碳水化合物（公克）：</label>
+    <input type="number" id="carbohydrate">
+
+    <br><br>
+
+    <label for="servings">實際吃了幾份：</label>
+    <input type="number" id="servings">
+
+    <br><br>
+
+    <button type="button" onclick="calculateCarbs()">計算</button>
+    <button type="button" onclick="addRecord()">加入紀錄</button>
+
+    <h2>計算結果</h2>
+    <p id="result">尚未計算</p>
+    <h2>本餐食品紀錄</h2>
+
+    <ul id="recordList">
+    </ul>
+    </div>
+    <hr>
+
+<h2>點數兌換區</h2>
+<div class="card">
+    <h2>我的點數</h2>
+
+    <p>目前點數：<span id="points">0</span> 點</p>
+
+    <a href="../rewards.html">
+        前往點數兌換區
+    </a>
+</div>
+
+<script>
+    // 讀取先前存在瀏覽器中的資料
+    let points = Number(localStorage.getItem("points")) || 0;
+
+    let records =
+        JSON.parse(localStorage.getItem("records")) || [];
+
+    let rewardDate = localStorage.getItem("rewardDate") || "";
+
+    let rewardCount =
+        Number(localStorage.getItem("rewardCount")) || 0;
+
+    // 取得今天的日期，例如 2026-11-17
+    function getToday() {
+        let now = new Date();
+
+        let year = now.getFullYear();
+        let month = String(now.getMonth() + 1).padStart(2, "0");
+        let day = String(now.getDate()).padStart(2, "0");
+
+        return year + "-" + month + "-" + day;
+    }
+
+    // 如果日期改變，就重新計算今天已獲得點數的次數
+    function checkDate() {
+        let today = getToday();
+
+        if (rewardDate !== today) {
+            rewardDate = today;
+            rewardCount = 0;
+        }
+    }
+
+    // 把資料儲存到瀏覽器
+    function saveData() {
+        localStorage.setItem("points", points);
+        localStorage.setItem("records", JSON.stringify(records));
+        localStorage.setItem("rewardDate", rewardDate);
+        localStorage.setItem("rewardCount", rewardCount);
+    }
+
+    // 更新畫面上的點數與食品紀錄
+    function updatePage() {
+        document.getElementById("points").textContent = points;
+
+        let recordList = document.getElementById("recordList");
+        recordList.innerHTML = "";
+
+        for (let i = 0; i < records.length; i++) {
+            let item = document.createElement("li");
+
+            item.textContent =
+                records[i].name + "：" +
+                records[i].total +
+                " 公克總碳水";
+
+            recordList.appendChild(item);
+        }
+    }
+
+    // 檢查資料，並計算攝取量
+    function getFoodData() {
+        let foodName =
+            document.getElementById("foodName").value.trim();
+
+        let carbohydrate =
+            document.getElementById("carbohydrate").value;
+
+        let servings =
+            document.getElementById("servings").value;
+
+        if (foodName === "" || carbohydrate === "" || servings === "") {
+            alert("請填寫食品名稱、總碳水化合物和食用份數。");
+            return null;
+        }
+
+        carbohydrate = Number(carbohydrate);
+        servings = Number(servings);
+
+        if (
+            !Number.isFinite(carbohydrate) ||
+            !Number.isFinite(servings) ||
+            carbohydrate < 0 ||
+            servings <= 0
+        ) {
+            alert("總碳水不能小於 0，食用份數必須大於 0。");
+            return null;
+        }
+
+        let total = Number((carbohydrate * servings).toFixed(2));
+
+        return {
+            name: foodName,
+            total: total
+        };
+    }
+
+    // 計算按鈕
+    function calculateCarbs() {
+        let food = getFoodData();
+
+        if (food === null) {
+            return;
+        }
+
+        document.getElementById("result").textContent =
+            "本次攝取的總碳水化合物：" +
+            food.total +
+            " 公克";
+    }
+
+    // 加入紀錄按鈕
+    function addRecord() {
+        let food = getFoodData();
+
+        if (food === null) {
+            return;
+        }
+
+        // 每次加入前確認是否已經換日
+        checkDate();
+
+        records.push(food);
+
+        document.getElementById("result").textContent =
+            "本次攝取的總碳水化合物：" +
+            food.total +
+            " 公克";
+
+        if (rewardCount < 3) {
+            points += 5;
+            rewardCount += 1;
+
+            alert(
+                "已加入紀錄，獲得 5 點！\n" +
+                "今天已獲得點數：" + rewardCount + "／3 次"
+            );
+        } else {
+            alert("已加入紀錄。今天已達 3 次集點上限。");
+        }
+
+        saveData();
+        updatePage();
+    }
+
+    // 開啟網頁時顯示先前的資料
+    checkDate();
+    saveData();
+    updatePage();
+</script>
+</body>
+
+</html>
