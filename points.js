@@ -4,14 +4,16 @@
 
 // ---- 集點規則（要改點數只改這裡）----
 const RULES = {
-    RECORD: { points: 5, dailyLimit: 3 },        // 加入本餐紀錄
-    PHOTO_CHECK: { points: 2, dailyLimit: 3 },   // 附標示原圖，且勾選「已對照原圖核對」
+    RECORD: { points: 10, dailyLimit: 3 },        // 加入本餐紀錄
+    PHOTO_CHECK: { points: 5, dailyLimit: 3 },   // 附標示原圖，且勾選「已對照原圖核對」
     GOAL: { points: 10 },                        // 第一次設定餐次目標（一次性）
     STREAK: { days: 7, points: 30 }              // 每連續記錄滿 7 天
 };
 
 // ---- 兌換商品（示意，組內可自行調整）----
 const REWARDS = [
+    { id: "demo_coupon_30", icon: "🎟️", name: "體驗優惠券（模擬）", cost: 30 },
+    { id: "demo_coupon_60", icon: "🎫", name: "飲品優惠券（模擬）", cost: 60 },
     { id: "egg", icon: "🥚", name: "茶葉蛋", cost: 500 },
     { id: "tea", icon: "🍵", name: "無糖茶飲兌換券", cost: 800 },
     { id: "spoon", icon: "🥄", name: "計量杯匙組", cost: 1500 },
@@ -103,7 +105,7 @@ function awardForRecord(withCheckedPhoto) {
     const msgs = [];
     const awarded = { record: 0, photo: 0 };
 
-    // 1. 加入紀錄 +5（每日 3 次）
+    // 1. 加入紀錄 +10（每日 3 次）
     if (getDailyCount("reward") < RULES.RECORD.dailyLimit) {
         const n = addDailyCount("reward");
         changePoints(RULES.RECORD.points, "加入本餐紀錄");
@@ -113,7 +115,7 @@ function awardForRecord(withCheckedPhoto) {
         msgs.push("今日「加入紀錄」集點已達 " + RULES.RECORD.dailyLimit + " 次上限");
     }
 
-    // 2. 附原圖並核對 +2（每日 3 次）
+    // 2. 附原圖並核對 +5（每日 3 次）
     if (withCheckedPhoto) {
         if (getDailyCount("photo") < RULES.PHOTO_CHECK.dailyLimit) {
             const n = addDailyCount("photo");

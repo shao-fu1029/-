@@ -282,3 +282,16 @@ th { color: #496e61; font-size: 15px; }
 
 .hidden { display: none !important; }
 footer { margin-top: 30px; font-size: 13px; color: #6a8a7e; }
+
+/* 今日記錄摘要 */
+.daily-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin: 16px 0; }
+.daily-stats > div { background: #eff8f3; border-radius: 12px; padding: 12px; }
+.daily-stats span, .daily-stats strong { display: block; }
+.daily-stats span { font-size: .9rem; color: #456758; }
+.daily-stats strong { margin-top: 4px; color: #165d45; font-size: 1.25rem; }
+.daily-next { font-weight: 600; margin-bottom: 8px; }
+.daily-meals { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-top: 16px; }
+.daily-meal { border: 1px solid #d6e7dc; border-radius: 10px; padding: 10px; }
+.daily-meal b, .daily-meal span { display: block; }
+.daily-meal span { color: #456758; font-size: .9rem; margin-top: 4px; }
+@media (max-width: 600px) { .daily-meals { grid-template-columns: repeat(2, minmax(0, 1fr)); } .daily-stats { gap: 6px; } .daily-stats > div { padding: 9px; } .daily-stats strong { font-size: 1.1rem; } }

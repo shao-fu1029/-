@@ -4,8 +4,7 @@
 
 拍下包裝食品的營養標示，系統以 OCR 自動擷取「碳水化合物」等數值，換算這一餐實際吃下的醣類總量，協助糖尿病患者做飲食紀錄。
 
-**原版線上 Demo：** https://daaiiiyuu.github.io/diabetes-carb-helper/
-本壓縮檔是修改後版本，尚未更新上述網址；若要在手機上使用新版，請先把本檔案部署到 HTTPS 網址，再用瀏覽器的「加入主畫面」安裝成 App。
+**網站部署：**此版本需先以 Vite 打包 PaddleOCR.js。請將整個專案上傳到 GitHub，並使用內附的 GitHub Actions 工作流程發布。第一次設定到儲存庫 **Settings → Pages → Build and deployment → Source** 選擇 **GitHub Actions**。部署到 HTTPS 網址後，手機可用瀏覽器的「加入主畫面」安裝成 App。
 
 > 安全界線：本系統不推薦餐點、不調整藥物、不預測血糖。餐次目標由使用者依醫療照護團隊或營養師提供的個人飲食計畫自行輸入。
 
@@ -43,7 +42,7 @@
 
 不論結果，附照片時都必須勾選「已對照原圖」才能加入。
 
-**4. OCR 前處理**：依照片 EXIF 轉正 → 長邊縮放到 1000–2000 px → 灰階 → 對比拉伸（第 2／98 百分位）。OCR 引擎載入一次後重複使用。
+**4. OCR 前處理與效能**：依照片 EXIF 轉正 → 長邊縮放到 1000–2000 px → 灰階 → 對比拉伸（第 2／98 百分位）。使用者打開相機或相簿時就開始載入模型，並和照片處理同時進行；推論固定使用 WASM，避免部分瀏覽器／顯示卡的 WebGPU 推論停滯。畫面會分別提示照片解碼、影像處理與模型準備狀態；完成訊息會顯示選好照片後的總耗時。若超過 30 秒仍未完成，畫面會提示可能卡在照片解碼、模型下載或推論，並提供手動輸入／重試指引。第一次使用仍需要下載模型，時間會受網路與手機效能影響；30 秒是目標，無法對所有裝置和網路保證。
 
 ## 手機記錄與常用食品
 
@@ -70,9 +69,11 @@
 ## 檔案結構
 
 ```
-index.html             醣類計算主頁
+index.html             醣類計算主頁（保留原版面與 CSS 連結）
 history.html           歷史紀錄、匯出、備份
 rewards.html           點數兌換
+app.js                 原頁面操作程式，保留原本全域按鈕行為
+src/paddle-ocr.js      PP-OCRv5 mobile 辨識與辨識列合併
 label-parser.js        營養標示文字解析＋雙欄交叉驗證
 points.js              共用：點數規則、資料存取、PWA 註冊
 style.css              共用樣式
@@ -82,12 +83,28 @@ icons/                 App 圖示
 tests/parser.test.js   解析器測試
 archive/index-v1.html  早期版本
 第四組_智慧醫療創新專題_期中提案說明.pdf
+package.json           Vite 與 PaddleOCR.js 套件設定
+package-lock.json      固定套件版本
+vite.config.js         GitHub Pages 多頁建置設定
+scripts/copy-static.mjs 建置後複製網站靜態檔案
+.github/workflows/pages.yml GitHub Pages 自動建置與發布
 ```
 
-## 本機執行與測試
+## 本機執行與建置
 
-純前端靜態網頁，不需安裝套件，直接用瀏覽器開 `index.html` 即可。OCR 引擎 Tesseract.js 第一次使用時從 CDN 載入，需連網。
+在 VS Code 開啟專案資料夾後，從終端機執行：
 
 ```bash
-node tests/parser.test.js     # 解析器測試（11 種標示格式）
+npm ci
+npm run dev
+```
+
+終端機會顯示本機預覽網址。不要直接雙擊原始 `index.html`；PaddleOCR.js 需要 Vite 打包。GitHub Actions 會在推送到 `main` 後執行建置並發布。
+
+第一次拍照辨識要連網下載 OCR 模型和瀏覽器執行資源；辨識在瀏覽器端執行，不需要 Python 後端。
+
+解析器測試（11 種標示格式）：
+
+```bash
+node tests/parser.test.js
 ```

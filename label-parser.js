@@ -1,7 +1,6 @@
 // ===== 營養標示欄位擷取（關鍵詞／版面規則版）=====
 // 輸入：OCR 回傳的文字行 [{ text, conf }]，conf 為 0–100 的信心值
 // 輸出：每一份量、本包裝份數、總碳水、糖、標示基準，以及各欄位的信心值與「雙欄交叉驗證」結果
-// 註：PDF 規劃的 PaddleOCR + TF-IDF 分類器完成後，可直接替換這支檔案的 parseLabel
 
 const LOW_CONF = 75;   // 信心低於這個值 → 標示「請核對」
 
@@ -9,6 +8,7 @@ const LOW_CONF = 75;   // 信心低於這個值 → 標示「請核對」
 function normalizeLine(s) {
     s = s.replace(/[０-９]/g, function (c) { return String.fromCharCode(c.charCodeAt(0) - 0xFEE0); });
     s = s.replace(/[．]/g, ".").replace(/[％]/g, "%");
+    s = s.replace(/包装/g, "包裝"); // PaddleOCR 偶爾會以簡體辨識包裝欄位
     s = s.replace(/([一-鿿])\s+(?=[一-鿿])/g, "$1");
     s = s.replace(/(\d)\s*\.\s*(\d)/g, "$1.$2");
     return s.trim();
@@ -102,11 +102,14 @@ function parseLabel(rawLines) {
             if (nums.length > 0) result.carbs = { value: nums[0], conf: l.conf, all: nums, check: null };
         }
 
-        // 糖 6.0 公克（排除碳水那一行、代糖、糖醇）
-        if (!result.sugar && !/碳水|化合物/.test(t) && /(^|[^代])[糖醣](?!醇)/.test(t)) {
-            const after = t.replace(/^.*?[糖醣]/, "");
-            const nums = numbersIn(after);
-            if (nums.length > 0) result.sugar = { value: nums[0], conf: l.conf, all: nums, check: null };
+        // OCR 有時將碳水與下一列的糖合併在同一行；僅接受糖字緊接數值的情況，避免把說明文字誤當欄位。
+        if (!result.sugar) {
+            const sugarMatch = t.match(/(?:^|[^代糖醣])[糖醣](?!醇)\s*[:：]?\s*(?=\d)/);
+            if (sugarMatch) {
+                const after = t.slice(sugarMatch.index + sugarMatch[0].length);
+                const nums = numbersIn(after);
+                if (nums.length > 0) result.sugar = { value: nums[0], conf: l.conf, all: nums, check: null };
+            }
         }
     });
 
